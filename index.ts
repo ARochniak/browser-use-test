@@ -8,6 +8,7 @@ const config = z
     REDDIT_PROFILE_ID: z.string(),
     REDDIT_USERNAME: z.string(),
     REDDIT_PASSWORD: z.string(),
+    PROXY_COUNTRY_CODE: z.enum(['us', 'uk', 'fr', 'it', 'jp', 'au', 'de', 'fi', 'ca', 'in']).optional().default('ca'),
   })
   .parse(process.env)
 
@@ -33,20 +34,24 @@ console.warn(`Successfully loaded Reddit profile: ${redditProfile.id}`)
 // Pre-configure profile with logins
 async function warmUpProfile() {
   console.warn('Starting profile warm-up: creating session and logging into Reddit...')
-  const session = await client.sessions.createSession({ profileId: redditProfile.id })
+  console.warn(`Using ${config.PROXY_COUNTRY_CODE.toUpperCase()} proxy to bypass network security blocks...`)
+  const session = await client.sessions.createSession({
+    profileId: redditProfile.id,
+    proxyCountryCode: config.PROXY_COUNTRY_CODE,
+  })
   activeSessions.add(session.id)
   console.warn(`Warm-up session created: ${session.id}`)
 
   console.warn('Creating login task for Reddit authentication...')
   const loginTask = await client.tasks.createTask({
     sessionId: session.id,
-    task: 'Log into Reddit',
+    task: 'Log into Reddit. If you encounter a network security block or captcha, wait for it to complete and then continue with the login process.',
     startUrl: 'https://www.reddit.com/login/',
     secrets: {
       REDDIT_USERNAME: config.REDDIT_USERNAME,
       REDDIT_PASSWORD: config.REDDIT_PASSWORD,
     },
-    maxSteps: 4,
+    maxSteps: 8, // Increased from 4 to handle security checks and potential captchas
   })
   console.warn(`Login task created: ${loginTask.id}, waiting for completion...`)
   const result = await loginTask.complete()
@@ -56,7 +61,21 @@ async function warmUpProfile() {
   console.warn('Profile warm-up completed and session cleaned up')
 
   if (!result.isSuccess) {
-    console.error('Login task failed: ', result.output)
+    const errorOutput = typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
+    console.error('Login task failed!')
+    console.error('Error output:', errorOutput)
+
+    if (
+      errorOutput.toLowerCase().includes('network security block') ||
+      errorOutput.toLowerCase().includes('security')
+    ) {
+      console.error('\n⚠️  Network security block detected!')
+      console.error('This may indicate:')
+      console.error('  - Reddit detected automated browser activity')
+      console.error('  - IP address may be flagged')
+      console.error('  - Try using a different proxy country code (uk, ca, de, etc.)')
+      console.error('  - Consider warming up the profile manually first')
+    }
 
     return process.exit(1)
   }
@@ -67,7 +86,11 @@ async function warmUpProfile() {
 await warmUpProfile()
 
 console.warn('Creating main Reddit session for thread search...')
-const redditSession = await client.sessions.createSession({ profileId: redditProfile.id })
+console.warn(`Using ${config.PROXY_COUNTRY_CODE.toUpperCase()} proxy to bypass network security blocks...`)
+const redditSession = await client.sessions.createSession({
+  profileId: redditProfile.id,
+  proxyCountryCode: config.PROXY_COUNTRY_CODE,
+})
 activeSessions.add(redditSession.id)
 console.warn(`Main session created: ${redditSession.id}`)
 
