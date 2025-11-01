@@ -49,12 +49,19 @@ async function warmUpProfile() {
     maxSteps: 4,
   })
   console.warn(`Login task created: ${loginTask.id}, waiting for completion...`)
-  await loginTask.complete()
-  console.warn('Login task completed successfully')
+  const result = await loginTask.complete()
 
   await client.sessions.updateSession(session.id, {})
   activeSessions.delete(session.id)
   console.warn('Profile warm-up completed and session cleaned up')
+
+  if (!result.isSuccess) {
+    console.error('Login task failed: ', result.output)
+
+    return process.exit(1)
+  }
+
+  console.warn('Login task completed successfully')
 }
 
 await warmUpProfile()
