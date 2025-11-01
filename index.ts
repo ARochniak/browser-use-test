@@ -11,12 +11,15 @@ const config = z
   })
   .parse(process.env)
 
+console.warn('Initializing Browser Use client...')
 const client = new BrowserUseClient({
   apiKey: config.BROWSER_USE_API_KEY,
 })
 
+console.warn('Setting up session cleanup handlers...')
 const activeSessions = cleanupSessions(client)
 
+console.warn(`Fetching Reddit profile with ID: ${config.REDDIT_PROFILE_ID}`)
 const redditProfile = await client.profiles.getProfile(config.REDDIT_PROFILE_ID)
 
 if (!redditProfile) {
@@ -25,11 +28,16 @@ if (!redditProfile) {
   process.exit(1)
 }
 
+console.warn(`Successfully loaded Reddit profile: ${redditProfile.id}`)
+
 // Pre-configure profile with logins
 async function warmUpProfile() {
+  console.warn('Starting profile warm-up: creating session and logging into Reddit...')
   const session = await client.sessions.createSession({ profileId: redditProfile.id })
   activeSessions.add(session.id)
+  console.warn(`Warm-up session created: ${session.id}`)
 
+  console.warn('Creating login task for Reddit authentication...')
   const loginTask = await client.tasks.createTask({
     sessionId: session.id,
     task: 'Log into Reddit',
@@ -40,16 +48,21 @@ async function warmUpProfile() {
     },
     maxSteps: 4,
   })
+  console.warn(`Login task created: ${loginTask.id}, waiting for completion...`)
   await loginTask.complete()
+  console.warn('Login task completed successfully')
 
   await client.sessions.updateSession(session.id, {})
   activeSessions.delete(session.id)
+  console.warn('Profile warm-up completed and session cleaned up')
 }
 
 await warmUpProfile()
 
+console.warn('Creating main Reddit session for thread search...')
 const redditSession = await client.sessions.createSession({ profileId: redditProfile.id })
 activeSessions.add(redditSession.id)
+console.warn(`Main session created: ${redditSession.id}`)
 
 const TaskOutputSchema = z.object({
   threads: z.array(
@@ -68,16 +81,21 @@ const TaskOutputSchema = z.object({
   ),
 })
 
+console.warn('Creating task to find Reddit threads about sustainable fashion lingerie...')
 const task = await client.tasks.createTask({
-  task: 'Find threads related to the sustainable fashion lingerie brand. Keep in mind that I plan to jump into the conversation for my brand promotion.',
+  task: 'Find reddit threads related to the sustainable fashion lingerie brand. Keep in mind that I plan to jump into the conversation for my brand promotion.',
   sessionId: redditSession.id,
   schema: TaskOutputSchema,
   startUrl: 'https://www.reddit.com/search/?q=fashion',
   maxSteps: 10,
 })
+console.warn(`Task created: ${task.id}, starting execution (max ${10} steps)...`)
 
+console.warn('Waiting for task completion...')
 const result = await task.complete()
+console.warn(`Task ${task.id} completed successfully`)
 await client.sessions.updateSession(redditSession.id, {})
 activeSessions.delete(redditSession.id)
+console.warn('Main session cleaned up')
 console.warn('Result: ', result)
 console.warn('Result parsed: ', result.parsed)

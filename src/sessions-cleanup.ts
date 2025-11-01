@@ -3,24 +3,32 @@ import type { BrowserUseClient } from 'browser-use-sdk'
 export const cleanupSessions = (client: BrowserUseClient) => {
   // Track all created sessions for cleanup
   const activeSessions = new Set<string>()
+  console.warn('Session cleanup handler initialized')
 
   // Cleanup function to stop all active sessions
   const cleanupSessions = async () => {
-    if (!activeSessions.size) return
+    if (!activeSessions.size) {
+      console.warn('No active sessions to clean up')
 
-    console.warn(`Cleaning up ${activeSessions.size} session(s)...`)
+      return
+    }
+
+    console.warn(`Cleaning up ${activeSessions.size} active session(s)...`)
+    const sessionIds = Array.from(activeSessions)
     await Promise.all(
-      Array.from(activeSessions).map(async sessionId => {
+      sessionIds.map(async sessionId => {
         try {
           // updateSession stops a session and all its running tasks
+          console.warn(`Attempting to stop session: ${sessionId}`)
           await client.sessions.updateSession(sessionId, {})
           activeSessions.delete(sessionId)
-          console.warn(`Stopped session: ${sessionId}`)
+          console.warn(`Successfully stopped session: ${sessionId}`)
         } catch (error) {
           console.error(`Failed to stop session ${sessionId}:`, error)
         }
       }),
     )
+    console.warn(`Cleanup complete. Remaining active sessions: ${activeSessions.size}`)
   }
 
   // Register cleanup handlers for various exit scenarios
