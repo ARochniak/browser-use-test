@@ -17,7 +17,8 @@
     "skipLibCheck": true,
     "strict": true,
     "strictNullChecks": true,
-    "noUncheckedIndexedAccess": true
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true
   },
   "types": ["node"],
   "exclude": ["node_modules"]

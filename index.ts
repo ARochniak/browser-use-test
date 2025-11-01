@@ -1,5 +1,6 @@
 import { BrowserUseClient } from 'browser-use-sdk'
 import z from 'zod'
+import { cleanupSessions } from './src/sessions-cleanup.ts'
 
 const config = z
   .object({
@@ -14,52 +15,7 @@ const client = new BrowserUseClient({
   apiKey: config.BROWSER_USE_API_KEY,
 })
 
-// Track all created sessions for cleanup
-const activeSessions = new Set<string>()
-
-// Cleanup function to stop all active sessions
-const cleanupSessions = async () => {
-  if (!activeSessions.size) return
-
-  console.warn(`Cleaning up ${activeSessions.size} session(s)...`)
-  await Promise.all(
-    Array.from(activeSessions).map(async sessionId => {
-      try {
-        // updateSession stops a session and all its running tasks
-        await client.sessions.updateSession(sessionId, {})
-        activeSessions.delete(sessionId)
-        console.warn(`Stopped session: ${sessionId}`)
-      } catch (error) {
-        console.error(`Failed to stop session ${sessionId}:`, error)
-      }
-    }),
-  )
-}
-
-// Register cleanup handlers for various exit scenarios
-const exitHandler = async (signal: string) => {
-  console.warn(`Received ${signal}, cleaning up sessions...`)
-  await cleanupSessions()
-  process.exit(0)
-}
-
-process.on('SIGINT', () => exitHandler('SIGINT'))
-process.on('SIGTERM', () => exitHandler('SIGTERM'))
-// Note: 'exit' event doesn't support async operations well, so we rely on SIGINT/SIGTERM
-// and handle normal completion at the end of the script
-
-// Handle uncaught errors
-process.on('uncaughtException', async error => {
-  console.error('Uncaught exception:', error)
-  await cleanupSessions()
-  process.exit(1)
-})
-
-process.on('unhandledRejection', async reason => {
-  console.error('Unhandled rejection:', reason)
-  await cleanupSessions()
-  process.exit(1)
-})
+const activeSessions = cleanupSessions(client)
 
 const redditProfile = await client.profiles.getProfile(config.REDDIT_PROFILE_ID)
 
@@ -82,7 +38,7 @@ async function warmUpProfile() {
       REDDIT_USERNAME: config.REDDIT_USERNAME,
       REDDIT_PASSWORD: config.REDDIT_PASSWORD,
     },
-    maxSteps: 10,
+    maxSteps: 4,
   })
   await loginTask.complete()
 
@@ -116,6 +72,8 @@ const task = await client.tasks.createTask({
   task: 'Find threads related to the sustainable fashion lingerie brand. Keep in mind that I plan to jump into the conversation for my brand promotion.',
   sessionId: redditSession.id,
   schema: TaskOutputSchema,
+  startUrl: 'https://www.reddit.com/search/?q=fashion',
+  maxSteps: 10,
 })
 
 const result = await task.complete()
